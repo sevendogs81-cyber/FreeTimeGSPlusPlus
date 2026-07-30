@@ -195,6 +195,39 @@ def already_extracted(
     return True
 
 
+def symlink_image_dataset(
+    input_path: Path,
+    output_path: Path,
+    frame_range: tuple[int, int | None],
+) -> bool:
+    """Datasets shipped as ``images/<cam>/<frame>.<ext>`` (e.g. ENeRF-Outdoor)
+    instead of per-camera videos: symlink frames into the ``c<cam>-f<frame>``
+    layout the rest of the pipeline expects. Returns False when no such layout
+    is present so the caller can fall back to an error."""
+    images_root = input_path / "images"
+    if not images_root.is_dir():
+        return False
+    cam_dirs = sorted(p for p in images_root.iterdir() if p.is_dir())
+    if not cam_dirs:
+        return False
+
+    start, end = frame_range
+    for cam_dir in cam_dirs:
+        camera = int(cam_dir.name)
+        for src in sorted(cam_dir.iterdir()):
+            if not src.is_file():
+                continue
+            frame = int(src.stem)
+            if frame < start or (end is not None and frame >= end):
+                continue
+            dst = output_path / to_image_name(
+                frame=frame, camera=camera, suffix=src.suffix
+            )
+            if not dst.exists():
+                dst.symlink_to(src.resolve())
+    return True
+
+
 def main(args: argparse.Namespace):
     if args.input.suffix == ".toml":
         # Paths from file
@@ -215,7 +248,11 @@ def main(args: argparse.Namespace):
     output_path.mkdir(exist_ok=True, parents=True)
     num_cameras = len(list(sorted(input_path.glob("*.mp4"))))
     if num_cameras == 0:
-        raise FileNotFoundError(f"no mp4 files found in {input_path}")
+        if symlink_image_dataset(input_path, output_path, frame_range):
+            return
+        raise FileNotFoundError(
+            f"no mp4 files or images/<cam>/<frame> directories found in {input_path}"
+        )
     if already_extracted(output_path, num_cameras, frame_range):
         print(f"skipping already extracted frames in {output_path}")
         return

@@ -28,11 +28,11 @@ duration = 0.1
 
 [init.roma]
 model = "indoor"
-num_nearest_cameras = 1
+num_nearest_cameras = 2
 upsample_preds = true
 symmetric = false
 geometric_verification = true
-backend = "v2"
+backend = "v1"
 
 [train]
 iterations = 30000

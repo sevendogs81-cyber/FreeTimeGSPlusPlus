@@ -249,10 +249,33 @@ def load_camera_metadata(colmap_path: PathLike) -> Optional[OpenCVUndistortMetad
     return OpenCVUndistortMetadata.read(path)
 
 
+def _fill_missing_shapes(
+    intri: OpenCVIntrinsics,
+    image_names: list[str],
+    image_dir: Optional[PathLike],
+) -> None:
+    """Some OpenCV calibrations omit H_/W_ nodes (shape reads as 0). Recover
+    each camera's dimensions from its first image."""
+    if image_dir is None:
+        return
+    image_dir = Path(image_dir)
+    for image_name, cam_name in zip(image_names, sorted(intri.names)):
+        h, w = intri.shapes[cam_name]
+        if h > 0 and w > 0:
+            continue
+        img = cv2.imread(str(image_dir / image_name))
+        if img is None:
+            raise FileNotFoundError(
+                f"cannot infer image size for camera {cam_name}: {image_name}"
+            )
+        intri.shapes[cam_name] = (float(img.shape[0]), float(img.shape[1]))
+
+
 def parse_opencv_calibration(
     calib_path: PathLike,
     image_names: list[str],
     scale: float,
+    image_dir: Optional[PathLike] = None,
 ) -> tuple[pycolmap.Reconstruction, OpenCVUndistortMetadata]:
     calib_path = Path(calib_path)
     intri_path = calib_path / "intri.yml"
@@ -260,6 +283,7 @@ def parse_opencv_calibration(
 
     intri = OpenCVIntrinsics.read(intri_path)
     extri = OpenCVExtrinsics.read(extri_path)
+    _fill_missing_shapes(intri, image_names, image_dir)
     undistort_meta = OpenCVUndistortMetadata.from_intrinsics(intri, scale)
 
     if len(intri.names) != len(image_names):
@@ -360,14 +384,21 @@ def main(args: argparse.Namespace):
     undistort_meta: Optional[OpenCVUndistortMetadata] = None
     if config.data.calibration_path.suffix == ".npy":
         recon = parse_poses_bounds_npy(config.data.calibration_path, image_names)
-    elif config.data.calibration_path.name == "optimized":
+    elif (
+        (config.data.calibration_path / "intri.yml").exists()
+        and (config.data.calibration_path / "extri.yml").exists()
+    ):
         recon, undistort_meta = parse_opencv_calibration(
             config.data.calibration_path,
             image_names,
             scale=config.data.scale,
+            image_dir=config.data.extracted_path,
         )
     else:
-        raise ValueError(f"unsupported calibration file {config.data.calibration_path}")
+        raise ValueError(
+            f"unsupported calibration path {config.data.calibration_path}: expected a "
+            "poses_bounds .npy file or a directory containing intri.yml and extri.yml"
+        )
 
     config.data.colmap_path.mkdir(exist_ok=True, parents=True)
     recon.write_text(str(config.data.colmap_path))

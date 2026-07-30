@@ -39,6 +39,11 @@ SCENES = {
         "bike1",
         "bike2",
     ],
+    "enerf_outdoor": [
+        "actor1_4",
+        "actor2_3",
+        "actor5_6",
+    ],
 }
 
 SELF_CAP_TEST_CAM = {
@@ -56,6 +61,8 @@ def default_camera(dataset: str, scene: str) -> int:
         return 0
     if dataset == "selfcap":
         return SELF_CAP_TEST_CAM.get(scene, 0)
+    if dataset == "enerf_outdoor":
+        return 8
     return 0
 
 
