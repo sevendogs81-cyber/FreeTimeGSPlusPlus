@@ -255,7 +255,7 @@ def train(
                 ).mean()["psnr"]
                 logger.info(f"Checkpoint {it:05d} PSNR {psnr:.2f}")
 
-        if it % 500 == 0:
+        if it % 2000 == 0:
             with torch.inference_mode():
                 psnr = eval_rgb(
                     gs=gs,
